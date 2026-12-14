@@ -1,4 +1,4 @@
-"""仮の効果音 13 個を合成して audio/<名前>.wav に書く。標準ライブラリだけ・乱数は種を固定(何度回しても同じバイト列)。
+"""効果音 18 個を合成して audio/<名前>.wav に書く。Phase 5 で 予兆・ボスを削る・ボスが倒れる・糸が切れる・弾を斬る の 5 つを足した。標準ライブラリだけ・乱数は種を固定(何度回しても同じバイト列)。
 16bit PCM・モノラル・44100 Hz。Phase 1 の出来事(刺す・離す・空振り・段が上がる/戻る・落ちる)と、
 Phase 2 の出来事(斬る・跳ね返される・当たる・斬るボタン・敵が撃つ・チェックポイント・ゴール)に 1 つずつ。
 写し元: parry-duel の tools/gen_sfx.py(コミット df8197f)の部品(tone・hiss・norm・mix・burst・lowpass・reverb・finish)。音はこのゲームの物。
@@ -251,12 +251,72 @@ def course_clear():
     return reverb(lowpass(out, 7000), 0.3, size=0.7, damp=0.45, wet=0.2)
 
 
+def telegraph():
+    # 敵とボスの予兆「ピピッ」: 短い 2 打の高い音。攻撃の音より小さく、効果音の中で埋もれない高さ(Phase 5)
+    out = silence(0.2)
+    for at in (0.0, 0.08):
+        tone(out, at, 0.07, 1760, 1700, gain=0.8, decay=40, attack=0.002)
+        tone(out, at, 0.07, 3520, gain=0.15, decay=60, attack=0.002)
+    return lowpass(out, 7000, passes=1)
+
+
+def boss_hit():
+    # ボスの核を削る「ガキィン」: 斬りの一閃 + 重い金属の打ち + 低い胴(Phase 5)
+    out = silence(0.55)
+    mix(out, burst(111, 0.05, 6000, 2200, 1.4, 60, mode=2), gain=0.7)
+    metal = silence(0.5)
+    for ratio, gain, decay in [(1.0, 1.0, 7), (1.51, 0.55, 9), (2.73, 0.3, 13), (4.1, 0.12, 18)]:
+        tone(metal, 0.004, 0.5, 520 * ratio, 500 * ratio, gain=gain, decay=decay)
+    mix(out, norm(metal), gain=0.55)
+    body = silence(0.2)
+    tone(body, 0, 0.2, 120, 60, decay=16, bend=0.5)
+    mix(out, norm(body), gain=0.6)
+    lowpass(out, 8000, passes=1)
+    return reverb(out, 0.25, size=0.75, damp=0.4, wet=0.22)
+
+
+def boss_down():
+    # ボスが倒れる「ドドーン…」: 低い崩れのノイズ + 下がる低音 + 遅れて上がる鐘(勝った合図。Phase 5)
+    out = silence(1.3)
+    rumble = silence(1.1)
+    hiss(random.Random(121), rumble, 0, 1.1, 500, 90, 0.8, decay=3.0, mode=0)
+    mix(out, norm(rumble), gain=0.8)
+    tone(out, 0, 0.9, 90, 40, gain=0.7, decay=4, bend=0.6)
+    for at, f in ((0.35, 659), (0.47, 988)):
+        bell = silence(0.7)
+        for ratio, gain, decay in [(1.0, 1.0, 5), (2.0, 0.3, 8), (3.0, 0.1, 12)]:
+            tone(bell, 0, 0.7, f * ratio, gain=gain, decay=decay, attack=0.004)
+        mix(out, norm(bell), at=at, gain=0.35)
+    lowpass(out, 6000)
+    return reverb(out, 0.35, size=0.8, damp=0.45, wet=0.25)
+
+
+def rope_snap():
+    # 動く壁に糸を切られる「ビンッ」: 張った弦が弾けて下がる音 + 乾いたはじけ(Phase 5)
+    out = silence(0.22)
+    tone(out, 0, 0.2, 980, 420, gain=0.8, decay=18, bend=0.4)
+    tone(out, 0, 0.12, 1960, 840, gain=0.25, decay=30, bend=0.4)
+    mix(out, burst(131, 0.025, 4000, 1500, 1.2, 150, mode=2), gain=0.6)
+    return lowpass(norm(out), 7000, passes=1)
+
+
+def bullet_cut():
+    # 弾を斬って消す「チン」: 小さく高い金属(斬りより短く軽い。Phase 5)
+    out = silence(0.16)
+    mix(out, burst(141, 0.02, 7000, 4000, 1.5, 200, mode=2), gain=0.5)
+    for ratio, gain, decay in [(1.0, 1.0, 30), (2.76, 0.3, 45)]:
+        tone(out, 0.002, 0.15, 2350 * ratio, gain=gain, decay=decay)
+    return lowpass(norm(out), 9000, passes=1)
+
+
 # (名前, 作り方, 最大振幅 dBFS)
 SOUNDS = [
     ("attach", attach, -4), ("detach", detach, -9), ("whiff", whiff, -10),
     ("tier_up", tier_up, -5), ("tier_down", tier_down, -12), ("fall", fall, -8),
     ("cut", cut, -3), ("bounce_off", bounce_off, -5), ("hurt", hurt, -4), ("slash", slash, -9),
     ("shot", shot, -10), ("checkpoint", checkpoint, -8), ("course_clear", course_clear, -5),
+    ("telegraph", telegraph, -13), ("boss_hit", boss_hit, -3), ("boss_down", boss_down, -4), ("rope_snap", rope_snap, -7),
+    ("bullet_cut", bullet_cut, -9),
 ]
 
 

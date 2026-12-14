@@ -1,5 +1,5 @@
 # 1 コース(部屋)の全状態と step()(§9.2)。動きは mover.gd、敵の動きは enemy_kinds.gd、斬り・跳ね返しは cut.gd に任せ、
-# ここは tick・ヒットストップ(止めの間の押しは貯める)・体力と無敵・弾・チェックポイント・落下・ゴールと評価・ボス(boss.gd)・出来事を持つ。
+# ここは tick・ヒットストップ(止めの間の押しは貯める)・体力と無敵・弾・チェックポイント・落下・ゴールと評価・ボス(boss.gd)・動く壁(区域 3 から)・出来事を持つ。
 # 口: World.new(course, seed)・step(input)・snapshot()・events()(前に呼んでからの出来事を出して空にする)・state()・set_tuning(dict)。
 extends RefCounted
 
@@ -17,6 +17,9 @@ var course: Dictionary
 var tuning: Dictionary = B.TUNING.duplicate()
 var mover: Mover = Mover.new()
 var anchors: Array = []  # 今の tick の杭 [{id, pos}](固定の杭 + ボスの体の杭。毎 tick 新しい配列にする)
+var walls: Array = []  # 今の動く壁の箱 [Rect2](区域 3 から。§10)
+var solids: Array = []  # 今の壁(固定の壁 + 動く壁。毎 tick 新しい配列にする。course["solids"] は書き換えない)
+var wall_clock := 0  # 動く壁の時計(止めの間は進めない。壁の位置はこれだけで決まる)
 var boss: Boss = null  # ボスのコースだけ
 var enemies: Array = []  # [Kinds.Enemy]
 var bullets: Array = []  # [{pos, vel, life}]
@@ -42,7 +45,7 @@ func _init(course_data: Dictionary, seed_value: int) -> void:
 	course = course_data.duplicate()
 	# 手で組んだ場(テスト)の欠けた欄: 敵・穴なし、チェックポイントはスタートだけ、ゴールは届かない所
 	var defaults := {"enemies": [], "pits": [], "checkpoints": [course["start"]], "goal": Vector2(-1e9, -1e9),
-		"grade": {"s_ticks": 1, "a_ticks": 1, "s_cuts": 0}}
+		"grade": {"s_ticks": 1, "a_ticks": 1, "s_cuts": 0}, "walls": []}
 	for key: String in defaults:
 		if not course.has(key):
 			course[key] = defaults[key]
@@ -54,10 +57,21 @@ func _init(course_data: Dictionary, seed_value: int) -> void:
 	if course.get("boss") != null:
 		boss = Boss.new(course["boss"])
 	_rebuild_anchors()
+	walls = walls_at(course["walls"], 0)
+	solids = course["solids"] + walls
 
 
 func _rebuild_anchors() -> void:
 	anchors = course["anchors"] + (boss.anchors() if boss != null else [])
+
+
+## 動く壁の時計 clock の時の箱。specs: [{pos(左上), move, period, phase}]。位置は pos + move ×(1 − cos)/2 で、行って戻る。
+static func walls_at(specs: Array, clock: int) -> Array:
+	var out: Array = []
+	for w: Dictionary in specs:
+		var k := 0.5 - 0.5 * cos(TAU * float(clock + int(w["phase"])) / float(w["period"]))
+		out.append(Rect2(w["pos"] + w["move"] * k, B.WALL_SIZE))
+	return out
 
 
 ## 調整画面から(D-9)。知らない名前は無視する。
@@ -94,7 +108,18 @@ func step(input: Dictionary) -> void:
 	if boss != null:  # ボスを先に動かし、糸の拘束は今の杭の位置で(§10)
 		boss.step(mover.box(), t, bullets, _events)
 		_rebuild_anchors()
-	mover.step(inp, t, anchors, course["solids"], _events)
+	if not walls.is_empty():  # 動く壁も先に動かす。寄って来た壁は自分を押し出し、挟まれたら落ちた時と同じにチェックポイントへ(体力は減らない)
+		var before: Array = walls
+		wall_clock += 1
+		walls = walls_at(course["walls"], wall_clock)
+		solids = course["solids"] + walls
+		var moved: Array = []
+		for i in walls.size():
+			moved.append(walls[i].position - before[i].position)
+		if mover.push_by(walls, moved, solids):
+			_events.append({"type": "fall", "crushed": true})
+			mover.reset_at(course["checkpoints"][checkpoint])
+	mover.step(inp, t, anchors, solids, _events)
 	if mover.grounded:
 		ground_ticks += 1
 	if slash_pressed and slash_cool == 0:
@@ -106,7 +131,7 @@ func step(input: Dictionary) -> void:
 	for e: Kinds.Enemy in enemies:
 		if e.alive:
 			Kinds.step(e, me, t, tick, bullets, _events)
-	bullets = Kinds.step_bullets(bullets, course["solids"], Rect2(0, 0, course["width"], course["height"]))
+	bullets = Kinds.step_bullets(bullets, solids, Rect2(0, 0, course["width"], course["height"]))
 
 	var before := _events.size()
 	var stop := Cut.touch(mover, enemies, t, _events)
@@ -200,6 +225,7 @@ func snapshot() -> Dictionary:
 		"rope": {"attached": m.anchor_id >= 0, "anchor_id": m.anchor_id, "length": m.rope_length},
 		"aim_target": m.aim_target if m.aim_target >= 0 else null,
 		"anchors": anchors,
+		"walls": walls,
 		"boss": boss.snap() if boss != null else null,
 		"enemies": foes,
 		"bullets": bullets.map(func(b: Dictionary) -> Vector2: return b["pos"]),

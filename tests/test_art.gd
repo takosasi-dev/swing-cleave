@@ -58,6 +58,51 @@ func test_actor_stands_on_pivot() -> bool:
 	return true
 
 
+const B := preload("res://core/balance.gd")
+const ENEMY_ANIMS := {"grunt": ["idle", "tele", "attack", "rest", "down"], "flyer": ["idle", "down"], "guard": ["idle", "down"],
+	"gunner": ["idle", "tele", "rest", "down"], "brute": ["idle", "tele", "attack", "rest", "down"], "spiker": ["idle", "tele", "attack", "down"]}
+
+
+## Phase 5: 敵 6 種・ボス 4 体・杭・動く壁・背景 8 枚のシートがあり、core の state ごとの動きがそろう。自分に斬る・跳ね返されるがある。
+func test_phase5_sheets_have_every_state() -> bool:
+	for kind: String in ENEMY_ANIMS:
+		var s := Sprites.load_sheet(kind)
+		ok(not s.is_empty(), "%s のシート" % kind)
+		for anim: String in ENEMY_ANIMS[kind]:
+			ok(not s.is_empty() and s["frames"].has_animation(anim), "%s に %s" % [kind, anim])
+	for a in range(1, B.AREAS + 1):
+		var s := Sprites.load_sheet("boss_%d" % a)
+		for anim: String in ["idle", "tele", "attack", "stagger", "down"]:
+			ok(not s.is_empty() and s["frames"].has_animation(anim), "boss_%d に %s" % [a, anim])
+		for layer: String in ["far", "mid"]:
+			var bg := Sprites.load_sheet("bg%d_%s" % [a, layer])
+			ok(not bg.is_empty() and float(bg["scale"]) == 1.0, "bg%d_%s は等倍" % [a, layer])
+	for thing: String in ["anchor", "press"]:
+		ok(not Sprites.load_sheet(thing).is_empty(), "%s のシート" % thing)
+	var p := Sprites.load_sheet("player")
+	for anim: String in ["slash", "bounce"]:
+		ok(p["frames"].has_animation(anim) and not p["frames"].get_animation_loop(anim), "自分の %s(繰り返さない)" % anim)
+	return true
+
+
+## 絵の大きさは当たりに合わせる: 敵の待つコマの不透明な範囲が、当たりの箱 × 描きの倍率(2)の 0.75〜1.5 倍。動く壁の板は当たりの箱ちょうど。
+func test_sprites_fit_hitboxes() -> bool:
+	for kind: String in ENEMY_ANIMS:
+		var s := Sprites.load_sheet(kind)
+		var used := _used(s, "idle")
+		var box := Vector2(B.ENEMY[kind]["w"], B.ENEMY[kind]["h"]) / float(s["scale"])
+		var k := used / box
+		ok(k.x >= 0.75 and k.x <= 1.5 and k.y >= 0.75 and k.y <= 1.5, "%s の絵 %s と当たり %s(倍率 %.2f × %.2f)" % [kind, used, box, k.x, k.y])
+	var press := Sprites.load_sheet("press")
+	eq(_used(press, "idle") * float(press["scale"]), B.WALL_SIZE, "動く壁の板は当たりの箱ちょうど")
+	return true
+
+
+func _used(s: Dictionary, anim: String) -> Vector2:
+	var at: AtlasTexture = s["frames"].get_frame_texture(anim, 0)
+	return Vector2(at.atlas.get_image().get_region(Rect2i(at.region)).get_used_rect().size)
+
+
 func test_palette_matches_art_src() -> bool:
 	var text := FileAccess.get_file_as_string("res://art_src/palette.py")
 	ok(not text.is_empty(), "art_src/palette.py を読めない")

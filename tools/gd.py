@@ -57,7 +57,7 @@ def godot(args: list[str], timeout: int = 600, need: bytes = b"") -> int:
     return _run([GODOT, "--headless", "--path", str(ROOT), *args], timeout, need)
 
 
-BGM = [ROOT / "audio" / "bgm" / f"area{a}.wav" for a in range(1, 5)]  # 曲は git に入れない(tools/gen_bgm.py で作る)
+BGM = [ROOT / "audio" / "bgm" / f"{name}.wav" for name in ("area1", "area2", "area3", "area4", "menu")]  # 曲は git に入れない(tools/gen_bgm.py で作る)
 
 
 def ensure_bgm() -> int:

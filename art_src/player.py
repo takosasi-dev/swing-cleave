@@ -1,4 +1,4 @@
-# 自分(ワイヤーと刀を持つ人)の形・骨・動き(走る・振る・立つ・跳ぶ)。render.py が build(kit) を呼ぶ。右(+X)を向く。左向きは Godot の flip_h。
+# 自分(ワイヤーと刀を持つ人)の形・骨・動き(走る・振る・立つ・跳ぶ。Phase 5 で斬る・弾かれるを足した)。render.py が build(kit) を呼ぶ。右(+X)を向く。左向きは Godot の flip_h。
 # 振るは「糸が真上の向きでぶら下がり、脚で漕ぐ」姿勢。糸そのものと糸の角度への傾きは絵に焼かず、画面のコードが絵を回して足す。
 # 写し元: knock-chain の art_src/player.py(コミット 242bcba)の骨と組み方。形と動きはこのゲームの物。
 import math
@@ -21,6 +21,7 @@ BONES = [
     ("shin_f", "thigh_f", (0, 0.5), (0, 0.1), FAR / 2),
 ]
 
+SLASH = (71, 77)  # 斬る(Phase 5)のコマの範囲。この間だけ刀を手に持つ
 SWORD_DEG = -30  # 背中の刀の傾き(柄が後ろ上)
 SWORD_AXIS = (-0.5, 0.866)  # 上の向き(sin, cos)
 
@@ -73,6 +74,15 @@ def build(kit):
         rig.attach(s("box", f"shin_{side}", (0.14, 0.14, 0.36), (0, y / 2, 0.3), pants), f"shin_{side}")
         rig.attach(s("box", f"shoe_{side}", (0.26, 0.16, 0.13), (0.06, y / 2, 0.06), P["shoe"]), f"shin_{side}")
     rig.attach(s("box", "gear", (0.15, 0.14, 0.15), (0.0, FAR - 0.02, 0.97), _dark(P["gear"], 0.9)), "fore_f")
+    # Phase 5: 斬る間だけ手前の手に刀を持たせ、背中の柄と鍔を隠す(出し入れは hide_render のキー。既存の動きのコマは変えない)
+    held = [s("cyl", "held_hilt", (0.035, 0.2), (0.01, NEAR - 0.06, 0.8), P["sheath"]),
+            s("box", "held_guard", (0.16, 0.08, 0.05), (0.01, NEAR - 0.06, 0.68), P["hilt"]),
+            s("box", "held_blade", (0.07, 0.03, 0.6), (0.01, NEAR - 0.06, 0.36), P["blade"])]
+    for o in held:
+        rig.attach(o, "fore_n")
+        kit.show(o, [SLASH])
+    for name in ("guard", "hilt"):
+        kit.show(kit.bpy.data.objects[name], [(1, SLASH[0] - 1), (SLASH[1] + 1, 999)])
 
     # 走る(1〜16): 2 歩で 1 周。前のめりで速い。足が着く 1・9 に印 step
     stride = [
@@ -102,6 +112,17 @@ def build(kit):
                   "thigh_n": 75, "shin_n": -100, "thigh_f": 30, "shin_f": -70})
     rig.pose(63, {"spine": -4, "head": -10, "arm_n": 100, "fore_n": 30, "arm_f": 140, "fore_f": 20,
                   "thigh_n": 25, "shin_n": -30, "thigh_f": -15, "shin_f": -40})
+    # Phase 5: 斬る(71〜77、繰り返さない): 背の柄を抜き(71)、頭の上から前へ弧を描いて(73・75)振り抜く(77)。印 hit は 75
+    legs = {"thigh_n": 30, "shin_n": -20, "thigh_f": -22, "shin_f": -14}
+    rig.pose(71, {"spine": -6, "head": -4, "arm_n": 150, "fore_n": 90, "arm_f": 20, "fore_f": 40, **legs}, offset=(0, -0.03))
+    rig.pose(73, {"spine": 4, "head": -8, "arm_n": 135, "fore_n": 0, "arm_f": -20, "fore_f": 50, **legs}, offset=(0.02, -0.04))
+    rig.pose(75, {"spine": 10, "head": -10, "arm_n": 72, "fore_n": -28, "arm_f": -40, "fore_f": 50, **legs}, offset=(0.0, -0.06))
+    rig.pose(77, {"spine": 18, "head": -12, "arm_n": 30, "fore_n": 10, "arm_f": -40, "fore_f": 40, **legs}, offset=(0.05, -0.07))
+    # 弾かれる(81・83、繰り返さない): 硬い敵に当たってのけぞり、後ろへ下がる
+    rig.pose(81, {"spine": -22, "head": 14, "arm_n": 70, "fore_n": 40, "arm_f": 100, "fore_f": 30,
+                  "thigh_n": 35, "shin_n": -15, "thigh_f": -10, "shin_f": -30}, offset=(-0.06, 0))
+    rig.pose(83, {"spine": -30, "head": 18, "arm_n": 120, "fore_n": 30, "arm_f": 150, "fore_f": 20,
+                  "thigh_n": 50, "shin_n": -40, "thigh_f": 5, "shin_f": -50}, offset=(-0.12, 0.04))
 
     return {
         "size_px": (256, 256),
@@ -112,5 +133,7 @@ def build(kit):
             "swing": {"start": 21, "end": 44, "step": 2, "loop": True},
             "stand": {"start": 51, "end": 51, "step": 2, "loop": True},
             "jump": {"start": 61, "end": 63, "step": 2, "loop": False},
+            "slash": {"start": SLASH[0], "end": SLASH[1], "step": 2, "loop": False, "marks": {"hit": 75}},
+            "bounce": {"start": 81, "end": 83, "step": 2, "loop": False},
         },
     }

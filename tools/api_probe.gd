@@ -6,7 +6,7 @@ extends SceneTree
 
 const METHODS := {
 	"SpriteFrames": ["add_animation", "remove_animation", "has_animation", "set_animation_speed", "set_animation_loop",
-		"get_animation_loop", "add_frame", "get_frame_count"],
+		"get_animation_loop", "add_frame", "get_frame_count", "get_frame_texture", "get_animation_speed"],
 	"AnimatedSprite2D": ["play", "stop", "is_playing"],
 	"FileAccess": ["get_file_as_string", "open", "store_string", "close", "file_exists", "store_buffer", "get_file_as_bytes"],
 	"StreamPeerBuffer": ["seek", "get_available_bytes"],
@@ -15,7 +15,7 @@ const METHODS := {
 	"RegEx": ["create_from_string", "search_all"],
 	"SceneTree": ["create_timer", "quit"],
 	"CanvasItem": ["draw_line", "draw_rect", "draw_circle", "draw_arc", "draw_colored_polygon", "queue_redraw", "draw_polyline", "draw_set_transform",
-		"get_global_mouse_position", "get_viewport_rect"],
+		"get_global_mouse_position", "get_viewport_rect", "draw_texture", "draw_texture_rect"],
 	"Control": ["set_anchors_preset", "get_global_rect", "grab_focus", "release_focus", "has_focus", "add_theme_font_size_override", "add_theme_color_override"],
 	"InputEvent": ["is_action_pressed"],
 	"Camera2D": ["make_current"],
@@ -30,7 +30,11 @@ const METHODS := {
 	"Time": ["get_ticks_usec", "get_ticks_msec"],
 	"PackedScene": ["instantiate"],
 	"Viewport": ["gui_get_focus_owner", "gui_release_focus", "get_mouse_position", "push_input", "gui_get_hovered_control", "set_input_as_handled", "get_visible_rect"],
-	"AudioServer": ["set_bus_mute", "set_bus_volume_db", "get_bus_volume_db"],
+	"AudioServer": ["set_bus_mute", "set_bus_volume_db", "get_bus_volume_db", "get_bus_index", "add_bus", "set_bus_name", "set_bus_send",
+		"is_bus_mute", "get_bus_count"],
+	"Container": ["get_combined_minimum_size"],
+	"Texture2D": ["get_size", "get_image"],
+	"Image": ["get_region", "get_used_rect"],
 	"InputMap": ["add_action", "erase_action", "has_action", "action_add_event", "action_erase_event", "action_get_events"],
 	"Input": ["is_action_pressed", "is_action_just_pressed", "get_axis", "get_vector", "parse_input_event", "action_press", "action_release"],
 	"Node": ["queue_free", "add_child", "get_viewport", "get_window"],
@@ -63,7 +67,8 @@ const PROPS := {
 	"InputEventMouse": ["position", "global_position"],
 	"InputEventAction": ["action", "pressed"],
 	"BoxContainer": ["alignment"],
-	"AudioStreamPlayer": ["stream", "pitch_scale", "volume_db"],
+	"AudioStreamPlayer": ["stream", "pitch_scale", "volume_db", "bus"],
+	"AudioServer": ["bus_count"],
 	"AudioStreamWAV": ["loop_mode", "loop_begin", "loop_end", "mix_rate"],
 	"StreamPeerBuffer": ["data_array"],
 	"InputEventKey": ["physical_keycode"],
@@ -71,7 +76,10 @@ const PROPS := {
 	"InputEventMouseMotion": ["relative"],
 	"InputEventJoypadButton": ["button_index"],
 	"InputEventJoypadMotion": ["axis", "axis_value"],
-	"CanvasItem": ["visible", "modulate"],
+	"CanvasItem": ["visible", "modulate", "material"],
+	"Shader": ["code"],
+	"ShaderMaterial": ["shader"],
+	"CanvasLayer": ["layer"],
 	"Node2D": ["rotation", "position"],
 }
 const SIGNALS := {
@@ -80,6 +88,7 @@ const SIGNALS := {
 	"LineEdit": ["text_submitted"],
 	"BaseButton": ["pressed", "toggled"],
 	"Control": ["mouse_entered"],
+	"CanvasItem": ["draw"],
 	"Input": ["joy_connection_changed"],
 }
 
@@ -103,7 +112,7 @@ func _builtins() -> void:
 	var _s3 := "ab".repeat(2) + str(snappedf(0.15, 0.1)) + str(roundi(0.5)) + str(fmod(1.0, 0.5)) + str(deg_to_rad(1.0))
 	var _j := JSON.new().parse("{}")
 	var _g := "a".md5_text() + "a".to_ascii_buffer().get_string_from_ascii() + str("a".to_utf8_buffer().size()) + str(PackedFloat32Array([1.0])[0])
-	var _d := rad_to_deg(1.0) + float(is_equal_approx(1.0, 1.0))
+	var _d := rad_to_deg(1.0) + float(is_equal_approx(1.0, 1.0)) + fposmod(-1.0, 3.0)
 	var _w := [AudioStreamWAV.LOOP_FORWARD, AudioStreamWAV.LOOP_DISABLED]
 	var _b := PackedByteArray([1, 2]).decode_s16(0) + PackedByteArray([1, 2, 3, 4]).decode_u32(0)
 

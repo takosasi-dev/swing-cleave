@@ -1,9 +1,10 @@
 # data/courses/ の json(§9.8 の形)の読み込みと検査。区域のコース(area<区域>/1〜6.json とボスの boss.json)と、開発の部屋
 # (動きの部屋 5 つ tuning/1〜5、敵ごとの確認の部屋 6 つ enemies/)。一覧はフォルダを走査せず、固定の表で持つ(書き出しの pck でも同じに読む)。
-# 検査: 形・杭と敵の id の重複・敵の種類と still・ボス・部屋の中か・チェックポイントとゴールが床の上・評価の欄・杭から杭へ届くかの見積(§9.8)。
+# 検査: 形・杭と敵の id の重複・敵の種類と still・ボス・部屋の中か・チェックポイントとゴールが床の上・評価の欄・杭から杭へ届くかの見積(§9.8)・動く壁(§10)。
 extends RefCounted
 
 const B := preload("res://core/balance.gd")
+const Pick := preload("res://core/anchor_pick.gd")
 
 const ROOMS := ["res://data/courses/tuning/1.json", "res://data/courses/tuning/2.json", "res://data/courses/tuning/3.json",
 	"res://data/courses/tuning/4.json", "res://data/courses/tuning/5.json",
@@ -158,6 +159,7 @@ static func validate(doc: Dictionary, check_reach: bool, reach: float) -> Array:
 				var gp := Vector2(en["pos"][0], en["pos"][1])
 				if not points.any(func(p: Vector2) -> bool: return absf(p.x - gp.x) <= B.GUARD_UNDER_X and p.y < gp.y and p.distance_to(gp) <= reach):
 					e.append("guard %d が杭の下にない(横 %d px・刺せる距離の中)" % [int(en["id"]), int(B.GUARD_UNDER_X)])
+	e.append_array(_check_walls(doc, solids, points, reach if check_reach else B.TUNING["TETHER_RANGE"], bounds))
 	if check_reach and points.size() > 1:
 		for i in points.size():
 			if _floor_below(points[i], solids):
@@ -168,6 +170,51 @@ static func validate(doc: Dictionary, check_reach: bool, reach: float) -> Array:
 					near = true
 			if not near:
 				e.append("杭 %d から %d px 以内に次の杭が無い" % [int(doc["anchors"][i]["id"]), int(reach)])
+	return e
+
+
+## 動く壁(任意の欄 walls: [{pos: 左上, move, period, phase}]、大きさは B.WALL_SIZE)の検査。壁が行き来する範囲(端から端の外接の箱)が:
+## 部屋の中 / 杭から WALL_CLEAR_PX 以上離れる / 刺せる距離の中にある杭どうしを結ぶ線を塞がない / スタートとチェックポイントとゴールの立つ箱・敵に重ならない /
+## 下の床との間に自分の背丈の WALL_GAP_KEEP 倍以上の隙間を残す(どの時点でも通れて、挟まれない)。
+static func _check_walls(doc: Dictionary, solids: Array, points: Array, reach: float, bounds: Rect2) -> Array:
+	var e: Array = []
+	var list: Variant = doc.get("walls", [])
+	if typeof(list) != TYPE_ARRAY:
+		return ["walls が配列でない"]
+	for i in list.size():
+		var w: Variant = list[i]
+		if typeof(w) != TYPE_DICTIONARY or not (w.get("pos") is Array and w["pos"].size() == 2 and w.get("move") is Array and w["move"].size() == 2) \
+				or not (w.get("period") is float or w.get("period") is int) or not (w.get("phase") is float or w.get("phase") is int) \
+				or int(w["period"]) < B.WALL_MIN_PERIOD or int(w["phase"]) < 0:
+			e.append("動く壁 %d の形が変: %s" % [i, w])
+			continue
+		var at := Rect2(Vector2(w["pos"][0], w["pos"][1]), B.WALL_SIZE)
+		var sweep := at.merge(Rect2(at.position + Vector2(w["move"][0], w["move"][1]), B.WALL_SIZE))
+		if not bounds.encloses(sweep):
+			e.append("動く壁 %d が部屋の外へ出る" % i)
+		var clear := sweep.grow(B.WALL_CLEAR_PX)
+		for p: Vector2 in points:
+			if clear.has_point(p):
+				e.append("動く壁 %d が杭 %s に近い" % [i, p])
+		for a in points.size():
+			for b in range(a + 1, points.size()):
+				if points[a].distance_to(points[b]) <= reach and not Pick.blocked(points[a], points[b], solids) \
+						and Pick.segment_hits_rect(points[a], points[b], sweep):
+					e.append("動く壁 %d が杭 %s と %s の間を塞ぐ" % [i, points[a], points[b]])
+		var stands: Array = doc["checkpoints"].duplicate()
+		if doc["goal"] != null:
+			stands.append(doc["goal"])
+		for c: Variant in stands:
+			var feet := Vector2(c[0], c[1])
+			if Rect2(feet.x - B.GOAL_W / 2, feet.y - B.GOAL_H, B.GOAL_W, B.GOAL_H).intersects(sweep):
+				e.append("動く壁 %d がチェックポイントかゴール %s に重なる" % [i, c])
+		for en: Variant in doc["enemies"]:
+			if typeof(en) == TYPE_DICTIONARY and en.get("pos") is Array and sweep.grow(B.WALL_CLEAR_PX).has_point(Vector2(en["pos"][0], en["pos"][1])):
+				e.append("動く壁 %d が敵 %s に重なる" % [i, en.get("id")])
+		for r: Rect2 in solids:
+			if r.position.y > sweep.position.y and r.position.x < sweep.end.x and r.end.x > sweep.position.x \
+					and r.position.y - sweep.end.y < B.PLAYER_H * B.WALL_GAP_KEEP:
+				e.append("動く壁 %d の下の隙間が狭い(床まで %d px)" % [i, int(r.position.y - sweep.end.y)])
 	return e
 
 
@@ -188,7 +235,8 @@ static func _on_floor(p: Vector2, solids: Array) -> bool:
 
 ## 検査を通った json を、core が使う形に直す:
 ## {id, width, height, solids: [Rect2], anchors: [{id, pos}], enemies: [{id, kind, pos, still}], pits: [Rect2], checkpoints: [Vector2],
-##  start: Vector2, goal: Vector2(ボスのコースは届かない所), boss: {kind, pos, anchor_ids} か null, grade: {s_ticks, a_ticks, s_cuts}}
+##  start: Vector2, goal: Vector2(ボスのコースは届かない所), boss: {kind, pos, anchor_ids} か null, grade: {s_ticks, a_ticks, s_cuts},
+##  walls: [{pos: Vector2(左上), move: Vector2, period, phase}](動く壁。無ければ空)}
 static func to_course(doc: Dictionary) -> Dictionary:
 	var anchors: Array = []
 	for a: Dictionary in doc["anchors"]:
@@ -212,7 +260,11 @@ static func to_course(doc: Dictionary) -> Dictionary:
 		var bd: Dictionary = doc["boss"]
 		boss = {"kind": str(bd["kind"]), "pos": Vector2(bd["pos"][0], bd["pos"][1]), "anchor_ids": bd["anchor_ids"].map(func(i: Variant) -> int: return int(i))}
 	var goal := Vector2(-1e9, -1e9) if doc["goal"] == null else Vector2(doc["goal"][0], doc["goal"][1])
+	var walls: Array = []
+	for w: Dictionary in doc.get("walls", []):
+		walls.append({"pos": Vector2(w["pos"][0], w["pos"][1]), "move": Vector2(w["move"][0], w["move"][1]), "period": int(w["period"]),
+			"phase": int(w["phase"])})
 	return {"id": str(doc["id"]), "width": float(doc["width"]), "height": float(doc["height"]),
 		"solids": solids, "anchors": anchors, "enemies": enemies, "pits": pits, "checkpoints": cps, "start": cps[0],
-		"goal": goal, "boss": boss,
+		"goal": goal, "boss": boss, "walls": walls,
 		"grade": {"s_ticks": int(g["s_ticks"]), "a_ticks": int(g["a_ticks"]), "s_cuts": int(g["s_cuts"])}}

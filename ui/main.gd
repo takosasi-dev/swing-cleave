@@ -1,6 +1,6 @@
 # 画面の切り替え(§2): タイトル → 区域選択 → コース → 結果、コースの上の一時停止、設定(キーの割り当て)。
 # 土台の画面(screen)の上に、重ねる画面(stack: 一時停止・設定・キー)を積む。積むと下の画面は止めて隠す(一時停止の下のコースは見せる)。
-# 保存(save_store)を持ち、設定をすぐ効かせる。窓から離れた・パッドが抜けた時はコースを自動で止める(FR-21)。--smoke は ui/smoke.gd。写し元: parry-storm の ui/main.gd(コミット c62babb)。
+# 保存(save_store)を持ち、設定をすぐ効かせる。メニューの画面の間はメニューの曲を続けて鳴らす(Phase 5)。窓から離れた・パッドが抜けた時はコースを自動で止める(FR-21)。--smoke は ui/smoke.gd。写し元: parry-storm の ui/main.gd(コミット c62babb)。
 extends Node2D
 
 const B := preload("res://core/balance.gd")
@@ -20,6 +20,7 @@ const Bot := preload("res://tests/bot.gd")
 const BossBot := preload("res://tests/boss_bot.gd")
 const Smoke := preload("res://ui/smoke.gd")
 const Ghost := preload("res://core/ghost.gd")
+const Sfx := preload("res://ui/sfx.gd")
 
 const MENU_LAYER := 10  # コースの HUD(CanvasLayer 1)より上
 const SMOKE_SAVE := "user://smoke_save.json"  # --smoke は手元の保存に触らない(毎回消して決まった状態から)
@@ -32,6 +33,8 @@ var course_view: Node2D = null  # 今のコース(土台がコースの時だけ
 var course_at := {}  # 今のコースの {area, number}
 var bot_play := false  # 真なら、次に始めるコースは bot が遊ぶ(--smoke)
 var menus: CanvasLayer  # メニューの画面はここへ足す(コースのカメラに引きずられず、コースの HUD より上に出る)
+var menu_bgm: AudioStreamPlayer  # タイトル・区域選択・結果の曲(土台がコースでない間だけ。画面を移っても続きから)
+var menu_plays := 0  # メニューの曲を頭から鳴らした回数(テストが読む)
 
 
 func _ready() -> void:
@@ -45,6 +48,12 @@ func _ready() -> void:
 	menus = CanvasLayer.new()
 	menus.layer = MENU_LAYER
 	add_child(menus)
+	Sfx.ensure_buses()
+	menu_bgm = AudioStreamPlayer.new()
+	menu_bgm.bus = B.BGM_BUS
+	menu_bgm.volume_db = B.BGM_DB
+	menu_bgm.stream = CourseView.load_song(B.MENU_BGM_PATH)
+	add_child(menu_bgm)
 	save = Save.new(SMOKE_SAVE if smoke else save_path)
 	apply_keys()
 	apply_settings()
@@ -69,7 +78,18 @@ func _set_screen(n: Node) -> Node:
 		add_child(n)
 	else:
 		menus.add_child(n)
+	_menu_song()
 	return n
+
+
+## 土台がコースなら止め(コースは区域の曲を鳴らす)、メニューの画面なら鳴っていない時だけ頭から鳴らす(移っても鳴り直さない)。
+## 一時停止とその上の設定はコースの上に積むので、区域の曲のまま。
+func _menu_song() -> void:
+	if course_view != null:
+		menu_bgm.stop()
+	elif menu_bgm.stream != null and not menu_bgm.playing:
+		menu_bgm.play()
+		menu_plays += 1
 
 
 func show_title() -> void:
@@ -227,12 +247,11 @@ func open_keys() -> void:
 
 # ---------- 設定を効かせる ----------
 
-## 音量(効果音の Master の母線)と、コースがあれば揺れ・白い光・カメラの引き。設定を変えるたびに呼ぶ。
+## 音量(効果音と曲の母線を別々に。Master はそのまま)と、コースがあれば揺れ・白い光・カメラの引き。設定を変えるたびに呼ぶ。
 func apply_settings() -> void:
 	var st: Dictionary = save.settings()
-	var v := float(st["sfx"])
-	AudioServer.set_bus_mute(0, v <= 0.0)
-	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(v, 0.001)))
+	Sfx.set_bus_level(B.SFX_BUS, float(st["sfx"]))
+	Sfx.set_bus_level(B.BGM_BUS, float(st["bgm"]))
 	if course_view != null:
 		course_view.apply_settings(st)
 

@@ -1,4 +1,4 @@
-# コースの画面: core を経った時間ぶん step し、snapshot を描く(自分の絵・糸・尾・敵・ボス・カメラ・揺れと白い光・音と区域の曲・HUD)。
+# コースの画面: core を経った時間ぶん step し、snapshot を描く(区域の背景・自分の絵(斬る・跳ね返されるは出来事で)・糸・尾・敵・ボス・カメラ・揺れと白い光・音と区域の曲・HUD)。
 # 入力は動作名から作りマウスは自分からの向きに直す(§9.1)。始めた時・一時停止から戻った時に押されていたボタンは離すまで渡さない。走りを記録し、残っていた一番速い走り(FR-27)を 2 つめの world で再生して半透明で描く。
 # 済んだら finished、Esc・Start で pause_requested。bot(--smoke)か feed(入力の列)があれば自分で遊ぶ。調整画面と開発の部屋はデバッグの exe だけ(INV-5)。
 extends Node2D
@@ -21,6 +21,7 @@ const Sfx := preload("res://ui/sfx.gd")
 const TuningPanel := preload("res://ui/tuning_panel.gd")
 const Fx := preload("res://ui/fx.gd")
 const Ghost := preload("res://core/ghost.gd")
+const Backdrop := preload("res://ui/backdrop.gd")
 
 const HOLD_BUTTONS := ["tether", "slash", "jump"]
 
@@ -31,6 +32,9 @@ var tuning: Dictionary = B.TUNING.duplicate()
 var settings := {"shake": "full", "flash": true, "camera": B.DEFAULT_CAMERA}
 var rig := CameraRig.new()
 var view: RoomView
+var backdrop: Backdrop  # 区域の背景(2 層の視差)
+var pose := ""  # 出来事で出す自分の動き(slash・bounce。core の anim より前に出す)
+var _pose_left := 0.0  # その動きの残りの秒
 var trail: Line2D
 var body: Node2D  # 自分の体の真ん中。振っている間は杭の向きへ回す
 var actor: Actor
@@ -66,6 +70,12 @@ var _held := {}  # 離すまで渡さないボタン(画面を押した左クリ
 
 
 func _ready() -> void:
+	var back := CanvasLayer.new()
+	back.layer = -1  # 部屋の絵より後ろ
+	add_child(back)
+	backdrop = Backdrop.new()
+	backdrop.area = maxi(area, 1)
+	back.add_child(backdrop)
 	view = RoomView.new()
 	add_child(view)
 	trail = Line2D.new()
@@ -106,6 +116,8 @@ func _ready() -> void:
 	add_child(sfx)
 	bgm = AudioStreamPlayer.new()
 	bgm.volume_db = B.BGM_DB
+	Sfx.ensure_buses()
+	bgm.bus = B.BGM_BUS
 	add_child(bgm)
 	if area > 0:
 		bgm.stream = load_bgm(area)
@@ -127,7 +139,11 @@ func _ready() -> void:
 ## 区域 a の曲(audio/bgm/area<a>.wav)を頭から尻まで繰り返す形で読む。無ければ null(曲なしで続ける)。
 ## WAV は繰り返しの印を持たないので、読んだ後に繰り返しを付ける(継ぎ目は tools/gen_bgm.py が 0 近くにしている)。
 static func load_bgm(a: int) -> AudioStreamWAV:
-	var path := B.BGM_PATH % a
+	return load_song(B.BGM_PATH % a)
+
+
+## 曲の WAV を頭から尻まで繰り返す形で読む(区域の曲とメニューの曲)。無ければ null。
+static func load_song(path: String) -> AudioStreamWAV:
 	if not ResourceLoader.exists(path):
 		return null
 	var s := load(path) as AudioStreamWAV
@@ -172,6 +188,8 @@ func _start(c: Dictionary) -> void:
 	view.tuning = tuning
 	view.cut_lines.clear()
 	view.dying.clear()
+	backdrop.room_h = c["height"]
+	pose = ""
 	camera.limit_left = 0
 	camera.limit_top = 0
 	camera.limit_right = int(c["width"])
@@ -344,19 +362,26 @@ func _handle(events: Array) -> void:
 		fx.on_event(e, now)
 		match e["type"]:
 			"attach", "detach", "tier_down", "bounce_off", "hurt", "slash", "shot", "checkpoint", "course_clear":
-				sfx.play(e["type"])
+				sfx.play("rope_snap" if e.get("snapped", false) else e["type"])  # 壁に糸を切られた時は離した音と分ける
+			"telegraph":
+				if _foe_on_screen(int(e["enemy"])):  # 画面の外の敵の予兆は鳴らさない(棘の敵は周期でずっと予兆を出す)
+					sfx.play("telegraph")
+				if e["type"] in ["slash", "bounce_off"]:
+					_start_pose("slash" if e["type"] == "slash" else "bounce")
 			"cut":
 				sfx.play("cut", 0 if int(e["tier"]) < 3 else B.TIER_UP_SEMITONES)
 				var kind := "grunt"
+				var flip := false
 				for foe: Variant in world.enemies:
 					if foe.id == e["enemy"]:
 						kind = foe.kind
-				view.add_cut(e, kind)
+						flip = RoomView._flip({"kind": foe.kind, "pos": foe.pos, "dir": foe.dir}, world.mover.pos)
+				view.add_cut(e, kind, flip)
 			"boss_hit", "boss_down":
-				sfx.play("cut", B.TIER_UP_SEMITONES)
+				sfx.play(e["type"])
 				view.add_cut({"pos": e["pos"], "dir": e.get("dir", Vector2.RIGHT), "enemy": -1}, "")
 			"bullet_cut":
-				sfx.play("cut")
+				sfx.play("bullet_cut")
 			"whiff":
 				sfx.play("whiff")
 				view.add_whiff(world.mover.pos, e["dir"])
@@ -381,9 +406,15 @@ func _show(delta: float) -> void:
 	_show_ghost()
 	var invuln: int = p["invuln"]
 	actor.visible = invuln <= 0 or (Time.get_ticks_msec() / B.HURT_BLINK_MS) % 2 == 0
+	_pose_left -= delta
 	if actor.sprite_frames != null:
 		var anim: String = p["anim"]
-		actor.show_anim(anim, p["facing"], (0 if p["vel"].y < 0.0 else 1) if anim == "jump" else -1)
+		if _pose_left > 0.0 and actor.sprite_frames.has_animation(pose):
+			actor.show_anim(pose, p["facing"])
+		else:
+			actor.show_anim(anim, p["facing"], (0 if p["vel"].y < 0.0 else 1) if anim == "jump" else -1)
+	backdrop.cam = rig.center
+	backdrop.queue_redraw()
 	var tier: int = p["tier"]
 	trail.default_color = Color(Kit.TIER_COLORS[tier - 1], 0.55)
 	trail.width = B.TRAIL_WIDTH[tier - 1]
@@ -408,6 +439,27 @@ func _show(delta: float) -> void:
 	boss_label.text = "" if bs == null else S.BOSS_HP % [S.BOSS_NAMES[bs["kind"]], S.BOSS_HP_MARK.repeat(int(bs["hp"]))]
 	var r := world.result
 	clear_label.text = "" if r.is_empty() else (S.BOSS_DOWN if bs != null else S.CLEAR) % r["grade"]
+
+
+## 敵(id。ボスは B.BOSS_ID)が今のカメラに映っているか。
+func _foe_on_screen(id: int) -> bool:
+	var at := Vector2.INF
+	if id == B.BOSS_ID and world.boss != null:
+		at = world.boss.pos
+	for foe: Variant in world.enemies:
+		if foe.id == id:
+			at = foe.pos
+	var half := _view_size() / (2.0 * maxf(rig.zoom, 0.01))
+	return at != Vector2.INF and Rect2(rig.center - half, half * 2.0).has_point(at)
+
+
+## 斬るボタン・跳ね返された時の自分の動き(FR-24)を、その動きのコマの長さだけ出す。同じ動きの途中なら頭から出し直す。
+func _start_pose(anim: String) -> void:
+	if actor.sprite_frames == null or not actor.sprite_frames.has_animation(anim):
+		return
+	pose = anim
+	_pose_left = actor.sprite_frames.get_frame_count(anim) / actor.sprite_frames.get_animation_speed(anim)
+	actor.stop()
 
 
 ## ゴーストの自分の姿と糸(半透明)。設定で消した時・ゴーストが済んだ後は描かない。

@@ -205,6 +205,10 @@ const BOSS := {
 		"stagger": 120, "core_shut": 60, "attacks": ["fan", "beam", "ring", "sweep"], "shape": "box"},
 }
 const GUARD_UNDER_X := 120.0  # 区域のコースの guard は、横がこれ以内で刺せる距離の中に、上の杭がある所にだけ置く(面の検査)
+const WALL_SIZE := Vector2(120.0, 300.0)  # 動く壁(区域 3 から)の板の当たりの箱(絵 press.png と同じ大きさ。コースの json はこの大きさだけ使う)
+const WALL_MIN_PERIOD := 120  # 動く壁の行って戻る周期の下限(tick)
+const WALL_CLEAR_PX := 60.0  # 動く壁の行き来する範囲から、杭・敵をこれだけ離す(面の検査)
+const WALL_GAP_KEEP := 2.0  # 動く壁の下の床まで、自分の背丈のこの倍の隙間を残す(挟まれない・下を通れる。面の検査)
 const GOAL_W := 80.0  # ゴールの当たりの箱(足元の点から上へ)
 const GOAL_H := 200.0
 
@@ -231,6 +235,10 @@ const CUT_LINE_PX := 120.0  # 斬り線の長さ(FR-9)
 const CUT_LINE_SECONDS := 0.25  # 斬り線が消えるまで
 const SLASH_ARC_DEG := 120.0  # 斬るボタンの弧の開き(絵だけ。当たりは体の前の箱)
 const HURT_BLINK_MS := 80  # 無敵の間の点滅の間隔
+const SFX_WOBBLE_CENTS := 40.0  # 続けて鳴る効果音の音程を、鳴らすたびに ±これだけ(セント)揺らす(Phase 5)
+const DOWN_SECONDS := 0.5  # 斬った敵の倒れる絵を出す長さ(後ろの半分で消える。Phase 5)
+const BG_PARALLAX_FAR := 0.15  # 背景の遠景がカメラの横の動きについて動く割合(Phase 5)
+const BG_PARALLAX_MID := 0.35  # 背景の中景
 # 手応え(共通 §4)。揺れは 0・半分・普通、白い光は入り切り(設定の画面、FR-22)
 const SHAKE_LEVELS := {"0": 0.0, "half": 0.5, "full": 1.0}
 const SHAKE_ORDER := ["full", "half", "0"]  # 設定の画面で押すたびにこの順に替わる
@@ -238,7 +246,11 @@ const SHAKE_ORDER := ["full", "half", "0"]  # 設定の画面で押すたびに�
 # 区域と保存・設定(§3・§9.10・FR-22)
 const AREAS := 4  # 区域の数(§3)。区域 2〜4 は Phase 4
 const BGM_PATH := "res://audio/bgm/area%d.wav"  # 区域ごとの曲(tools/gen_bgm.py が作る。git に入れない)
-const BGM_DB := 0.0  # 曲の音量(dB)。曲は合成の時に控えめにしてある。全体の音量は設定の音量(Master の母線)
+const MENU_BGM_PATH := "res://audio/bgm/menu.wav"  # タイトルとメニューの画面の曲(Phase 5。画面を移っても頭から鳴り直さない)
+const BGM_DB := 0.0  # 曲の音量(dB)。曲は合成の時に控えめにしてある。設定の「曲の音量」は Bgm の母線
+const SFX_BUS := "Sfx"  # 効果音の母線(設定の「効果音の音量」。Phase 5 で曲と分けた)
+const BGM_BUS := "Bgm"  # 曲の母線(設定の「曲の音量」)
+const DEFAULT_BGM := 0.7  # 曲の音量 0〜1(古い保存に無ければこれ)
 const GHOST_ALPHA := 0.35  # ゴースト(FR-27)の自分の絵の濃さ
 const DEFAULT_SFX := 0.8  # 効果音の音量 0〜1
 const SFX_STEP := 0.1

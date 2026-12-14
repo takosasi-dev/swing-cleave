@@ -153,8 +153,35 @@ def _smooth(obj):
         p.use_smooth = True
 
 
-def shape(kind, name, size, loc, hexcol, line="#1a1420", rot=(0, 0, 0)):
-    """kind: "ball"(size = 半径 (x, y, z))・"box"(size = 寸法、角を丸める)・"cyl"(size = (半径, 長さ))。"""
+def _ring(bm, big, small, seg=40, sseg=10):
+    """輪(トーラス)。軸は Y(カメラを向く)。"""
+    rows = []
+    for i in range(seg):
+        a = 2 * math.pi * i / seg
+        rows.append([bm.verts.new(((big + small * math.cos(b)) * math.cos(a), small * math.sin(b),
+                                   (big + small * math.cos(b)) * math.sin(a)))
+                     for b in (2 * math.pi * j / sseg for j in range(sseg))])
+    for i in range(seg):
+        for j in range(sseg):
+            bm.faces.new((rows[i][j], rows[(i + 1) % seg][j], rows[(i + 1) % seg][(j + 1) % sseg], rows[i][(j + 1) % sseg]))
+
+
+def _poly(bm, pts, depth):
+    """真横から見た多角形 pts [(x, z), ...](左回り)を奥行き depth で押し出す。"""
+    import bmesh
+    front = [bm.verts.new((x, -depth / 2, z)) for x, z in pts]
+    face = bm.faces.new(front)
+    bmesh.ops.reverse_faces(bm, faces=[face])
+    ext = bmesh.ops.extrude_face_region(bm, geom=[face])
+    bmesh.ops.translate(bm, vec=(0, depth, 0), verts=[v for v in ext["geom"] if isinstance(v, bmesh.types.BMVert)])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+
+
+def shape(kind, name, size, loc, hexcol, line="#1a1420", rot=(0, 0, 0), parent=None, steps=(0.58, 0.8, 1.0)):
+    """kind: "ball"(size = 半径 (x, y, z))・"box"(size = 寸法、角を丸める)・"cyl"(size = (半径, 長さ))・
+    "cone"(size = (根元の半径, 長さ[, 角の数]))・"block"(size = 寸法、角を丸めない)・"ring"(size = (輪の半径, 太さ)、軸は Y)・
+    "poly"(size = ([(x, z), ...], 奥行き)、真横の多角形を押し出す)。
+    parent を渡すと loc と rot は親の座標。steps = (1, 1, 1) で影の無い光る色(Phase 5 で足した)。"""
     import bmesh
     me = bpy.data.meshes.new(name)
     bm = bmesh.new()
@@ -166,18 +193,75 @@ def shape(kind, name, size, loc, hexcol, line="#1a1420", rot=(0, 0, 0)):
         bmesh.ops.scale(bm, vec=Vector(size), verts=bm.verts)
         r = min(size) * 0.3
         bmesh.ops.bevel(bm, geom=bm.verts[:] + bm.edges[:], offset=r, segments=4, affect="EDGES", profile=0.5)
+    elif kind == "block":
+        bmesh.ops.create_cube(bm, size=1.0)
+        bmesh.ops.scale(bm, vec=Vector(size), verts=bm.verts)
     elif kind == "cyl":
         bmesh.ops.create_cone(bm, cap_ends=True, segments=24, radius1=size[0], radius2=size[0], depth=size[1])
+    elif kind == "cone":
+        bmesh.ops.create_cone(bm, cap_ends=True, segments=size[2] if len(size) > 2 else 6, radius1=size[0], radius2=0.0,
+                              depth=size[1])
+    elif kind == "ring":
+        _ring(bm, size[0], size[1])
+    elif kind == "poly":
+        _poly(bm, size[0], size[1])
     bm.to_mesh(me)
     bm.free()
     obj = _link(bpy.data.objects.new(name, me))
     obj.location = loc
     obj.rotation_euler = [math.radians(a) for a in rot]
-    _smooth(obj)
-    obj.data.materials.append(toon(hexcol))
+    if parent:
+        obj.parent = parent
+    if kind in ("ball", "box", "cyl", "ring"):  # 角の立つ形(cone・block・poly)は平らな面のまま
+        _smooth(obj)
+    obj.data.materials.append(toon(hexcol, tuple(steps)))
     if line:
         outline(obj, line)
     return obj
+
+
+# ---------- 動き(骨を使わず、物の位置・回り・大きさ・見える見えないにキーを打つ。Phase 5 で足した) ----------
+
+def empty(name, loc=(0, 0, 0), parent=None):
+    """形の無い親。子の loc は親の座標で書く(親の逆行列は単位のまま)。"""
+    obj = _link(bpy.data.objects.new(name, None))
+    obj.location = loc
+    if parent:
+        obj.parent = parent
+    return obj
+
+
+def key(obj, frame, loc=None, rot=None, scale=None):
+    """frame の姿勢。rot は度 (x, y, z)。渡した物だけキーを打つ。"""
+    if loc is not None:
+        obj.location = loc
+        obj.keyframe_insert("location", frame=frame)
+    if rot is not None:
+        obj.rotation_euler = [math.radians(a) for a in rot]
+        obj.keyframe_insert("rotation_euler", frame=frame)
+    if scale is not None:
+        obj.scale = scale
+        obj.keyframe_insert("scale", frame=frame)
+
+
+def show(obj, frames):
+    """obj を frames(コマの番号の範囲の並び [(始め, 終わり), ...])の間だけ描く。それ以外は隠す(子も一緒)。"""
+    objs = [obj, *obj.children_recursive]
+    for o in objs:
+        o.hide_render = True
+        o.keyframe_insert("hide_render", frame=0)
+        for a, b in frames:
+            o.hide_render = False
+            o.keyframe_insert("hide_render", frame=a)
+            o.hide_render = True
+            o.keyframe_insert("hide_render", frame=b + 1)
+
+
+def linear(obj):
+    """obj のキーの間を一定の速さにする(繰り返す回転が、つなぎ目で緩まない)。"""
+    for fc in obj.animation_data.action.fcurves:
+        for kp in fc.keyframe_points:
+            kp.interpolation = "LINEAR"
 
 
 # ---------- 骨 ----------
@@ -244,6 +328,8 @@ def render_thing(name, out_root):
     camera(sc, info["size_px"], info["center_m"])
     pivot = to_px(*info["pivot_m"], info["size_px"], info["center_m"])
     meta = {"name": name, "size": list(info["size_px"]), "animations": {}}
+    if "scale" in info:  # 画面に出す倍率(無ければ pack.py の既定 0.5)。背景は等倍の 1.0(Phase 5 で足した)
+        meta["scale"] = info["scale"]
     for anim, a in info["animations"].items():
         folder = out_root / name / anim
         folder.mkdir(parents=True, exist_ok=True)

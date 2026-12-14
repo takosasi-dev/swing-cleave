@@ -54,8 +54,22 @@ func test_bad_values_fall_back_one_by_one() -> bool:
 	ok(not s.broken, "形は読める")
 	eq(s.areas_open(), B.AREAS, "区域は上限まで")
 	eq(s.data["courses"].keys(), ["1-2"], "知らない評価の記録は捨てる(C は無い)")
-	eq(s.settings(), {"sfx": 1.0, "shake": "full", "flash": true, "camera": 0.0, "ghost": true}, "変な設定は既定に戻す(音量と引きは範囲に切る)")
+	eq(s.settings(), {"sfx": 1.0, "bgm": B.DEFAULT_BGM, "shake": "full", "flash": true, "camera": 0.0, "ghost": true}, "変な設定は既定に戻す(音量と引きは範囲に切る)")
 	eq(s.keymap(), {"jump": 75}, "知らない動作と変な値は捨てる")
+	_clean()
+	return true
+
+
+func test_old_save_without_bgm_reads_default() -> bool:
+	# 0.4.0 までの保存(曲の音量が無い)は、曲の音量を既定で埋めて読む。ほかの値と記録は残る
+	_clean()
+	_write(JSON.stringify({"version": 1, "areas_open": 3, "courses": {"1-1": {"grade": "S", "best_ticks": 3000}},
+		"settings": {"sfx": 0.5, "shake": "half", "flash": false, "camera": 0.6, "ghost": false}, "keymap": {}}))
+	var s := Save.new(PATH)
+	ok(not s.broken, "古い保存は壊れていない")
+	eq(s.settings(), {"sfx": 0.5, "bgm": B.DEFAULT_BGM, "shake": "half", "flash": false, "camera": 0.6, "ghost": false}, "曲の音量だけ既定で埋まる")
+	eq(s.areas_open(), 3, "区域の解放は残る")
+	eq(s.best("1-1"), {"grade": "S", "best_ticks": 3000}, "記録は残る")
 	_clean()
 	return true
 
@@ -94,9 +108,10 @@ func test_settings_and_keys_persist() -> bool:
 	s.set_setting("flash", false)
 	s.set_setting("sfx", 0.3)
 	s.set_setting("camera", 0.0)
+	s.set_setting("bgm", 0.4)
 	s.set_key("jump", KEY_K)
 	var t := Save.new(PATH)
-	eq(t.settings(), {"sfx": 0.3, "shake": "0", "flash": false, "camera": 0.0, "ghost": true}, "設定が残る")
+	eq(t.settings(), {"sfx": 0.3, "bgm": 0.4, "shake": "0", "flash": false, "camera": 0.0, "ghost": true}, "設定が残る")
 	eq(t.keymap(), {"jump": KEY_K}, "割り当てが残る")
 	t.reset_keys()
 	eq(Save.new(PATH).keymap(), {}, "初期に戻す")

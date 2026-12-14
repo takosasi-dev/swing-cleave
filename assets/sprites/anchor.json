@@ -1,0 +1,24 @@
+{
+ "version": 1,
+ "name": "anchor",
+ "scale": 0.5,
+ "animations": {
+  "idle": {
+   "fps": 24.0,
+   "loop": true,
+   "frames": [
+    {
+     "x": 0,
+     "y": 0,
+     "w": 48,
+     "h": 48,
+     "pivot": [
+      24,
+      24
+     ],
+     "marks": []
+    }
+   ]
+  }
+ }
+}

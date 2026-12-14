@@ -1,0 +1,24 @@
+{
+ "version": 1,
+ "name": "bg2_mid",
+ "scale": 1.0,
+ "animations": {
+  "still": {
+   "fps": 24.0,
+   "loop": false,
+   "frames": [
+    {
+     "x": 0,
+     "y": 0,
+     "w": 2400,
+     "h": 800,
+     "pivot": [
+      0,
+      0
+     ],
+     "marks": []
+    }
+   ]
+  }
+ }
+}

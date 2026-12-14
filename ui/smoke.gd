@@ -102,10 +102,12 @@ func run() -> void:
 
 ## タイトル → 区域選択 → 1-1 を bot で → 結果と保存 → 次のコース → 一時停止 → 自動の一時停止 → 区域選択 → タイトル。
 func _flow() -> bool:
-	var title_ok: bool = main.screen is Title and _focus_text() == S.START
+	var title_ok: bool = main.screen is Title and _focus_text() == S.START and main.menu_bgm.playing
 	await _click(main.screen.first)
 	var area_ok := await _wait(func() -> bool: return main.screen is AreaSelect, 5.0)
-	print("SMOKE title focus=%s mouse_click_to_area=%s area_focus=%s" % [title_ok, area_ok, _focus_text()])
+	area_ok = area_ok and main.menu_bgm.playing and main.menu_plays == 1
+	print("SMOKE title focus=%s mouse_click_to_area=%s area_focus=%s menu_song=%s plays=%d" % [title_ok, area_ok, _focus_text(),
+		main.menu_bgm.playing, main.menu_plays])
 	main.bot_play = true
 	await _pad(JOY_BUTTON_A)
 	var played := await _wait(func() -> bool: return main.screen is Result, B.SMOKE_WAIT_SECONDS)
@@ -145,17 +147,20 @@ func _settings() -> bool:
 		print("SMOKE settings open=false")
 		return false
 	var s: Node = main.top()
-	await _pad(JOY_BUTTON_DPAD_LEFT)
+	await _pad(JOY_BUTTON_DPAD_LEFT)  # 効果音の音量
 	await _pad(JOY_BUTTON_DPAD_DOWN)
-	await _pad(JOY_BUTTON_A)
+	await _pad(JOY_BUTTON_DPAD_LEFT)  # 曲の音量
+	await _pad(JOY_BUTTON_DPAD_DOWN)
+	await _pad(JOY_BUTTON_A)  # 揺れ
 	await _click(s.flash)
 	s.camera.grab_focus()
 	await _pad(JOY_BUTTON_DPAD_LEFT)
 	var st: Dictionary = _saved().get("settings", {})
-	var want := {"sfx": B.DEFAULT_SFX - B.SFX_STEP, "shake": B.SHAKE_ORDER[1], "flash": false, "camera": B.DEFAULT_CAMERA - B.CAMERA_STEP, "ghost": true}
+	var want := {"sfx": B.DEFAULT_SFX - B.SFX_STEP, "bgm": B.DEFAULT_BGM - B.SFX_STEP, "shake": B.SHAKE_ORDER[1], "flash": false, "camera": B.DEFAULT_CAMERA - B.CAMERA_STEP, "ghost": true}
 	var saved_ok := st.size() == want.size() and want.keys().all(func(k: String) -> bool:
 		return is_equal_approx(float(st[k]), float(want[k])) if want[k] is float else st[k] == want[k])
-	print("SMOKE settings saved=%s want=%s bus_db=%.1f" % [st, want, AudioServer.get_bus_volume_db(0)])
+	print("SMOKE settings saved=%s want=%s sfx_db=%.1f bgm_db=%.1f" % [st, want, AudioServer.get_bus_volume_db(AudioServer.get_bus_index(B.SFX_BUS)),
+		AudioServer.get_bus_volume_db(AudioServer.get_bus_index(B.BGM_BUS))])
 	await _pad(JOY_BUTTON_B)
 	var closed: bool = main.top() is Title
 	main.start_course(1, 1)
@@ -190,7 +195,9 @@ func _boss() -> bool:
 				got["song_%d" % n] = song
 				got["ghost_%d" % n] = ghost_on and v.ghost_at > 0
 				got["drawn"] = v.view.kinds_drawn.keys().filter(func(k: String) -> bool: return k.begins_with(boss))
-				got["hits"] = v.seen.has("boss_hit") and v.seen.has("boss_down"))
+				got["hits"] = v.seen.has("boss_hit") and v.seen.has("boss_down")
+				if n == 1:
+					got["walls"] = v.world.walls.size())
 			var done := await _wait(func() -> bool: return main.screen is Result, B.SMOKE_WAIT_SECONDS)
 			got["result_%d" % n] = done
 			if done and n == 7:
@@ -200,8 +207,9 @@ func _boss() -> bool:
 		var ok_area: bool = got.get("result_1", false) and got.get("result_7", false) and got.get("song_1", false) and got.get("song_7", false) 			and got.get("hits", false) and not got.get("drawn", []).is_empty() and got.get("opened", -1) == want_open and areas == mini(a + 1, B.AREAS)
 		if a == 1:
 			ok_area = ok_area and got.get("ghost_1", false) and FileAccess.file_exists(main.save.ghost_path("1-1"))
-		print("SMOKE area=%d first=%s boss=%s song=%s,%s ghost_1-1=%s hits=%s opened_area=%d saved_areas=%d drawn=%s" % [a, got.get("result_1"),
-			got.get("result_7"), got.get("song_1"), got.get("song_7"), got.get("ghost_1"), got.get("hits"), got.get("opened", -1), areas,
+		ok_area = ok_area and (int(got.get("walls", 0)) > 0) == (a >= 3)  # 動く壁は区域 3 から
+		print("SMOKE area=%d first=%s boss=%s song=%s,%s ghost_1-1=%s hits=%s walls=%d opened_area=%d saved_areas=%d drawn=%s" % [a, got.get("result_1"),
+			got.get("result_7"), got.get("song_1"), got.get("song_7"), got.get("ghost_1"), got.get("hits"), int(got.get("walls", 0)), got.get("opened", -1), areas,
 			",".join(got.get("drawn", []))])
 		all_ok = all_ok and ok_area
 	main.bot_play = false
@@ -217,6 +225,8 @@ func _dev_rooms() -> bool:
 		return false
 	var missing: Array = []
 	var drawn := {}
+	var sprites := 0  # シートで描いた回数(Phase 5 の絵)
+	var layers := 0  # 背景の層を描いた回数
 	var v: Node2D = null
 	for run: Dictionary in script["runs"]:
 		v = CourseView.new()
@@ -231,12 +241,14 @@ func _dev_rooms() -> bool:
 				missing.append("%d:%s" % [run["room"], t])
 		for k: String in v.view.kinds_drawn:
 			drawn[k] = true
+		sprites += v.view.sprites_drawn
+		layers += v.backdrop.layers_drawn
 		print("SMOKE room=%d ticks=%d events=%s" % [run["room"], v.world.tick, ",".join(v.seen)])
 	v.toggle_tuning()
 	var opened: bool = v.panel != null and v.panel.visible
 	var all_kinds := B.ENEMY.keys().all(func(k: String) -> bool: return drawn.keys().any(func(d: String) -> bool: return d.begins_with(k + ":")))
 	var keys: Array = drawn.keys()
 	keys.sort()
-	print("SMOKE dev_rooms runs=%d missing=%s tuning=%s debug=%s frames=%d drawn=%s" % [script["runs"].size(), ",".join(missing),
-		"open" if opened else "locked", OS.is_debug_build(), v.actor.frames_seen, ",".join(keys)])
-	return missing.is_empty() and opened == OS.is_debug_build() and all_kinds and v.actor.sprite_frames != null
+	print("SMOKE dev_rooms runs=%d missing=%s tuning=%s debug=%s frames=%d sprites=%d bg_layers=%d drawn=%s" % [script["runs"].size(),
+		",".join(missing), "open" if opened else "locked", OS.is_debug_build(), v.actor.frames_seen, sprites, layers, ",".join(keys)])
+	return missing.is_empty() and opened == OS.is_debug_build() and all_kinds and v.actor.sprite_frames != null and sprites > 0 and layers > 0

@@ -168,6 +168,47 @@ func test_broken_save_note_on_title() -> bool:
 	return true
 
 
+func test_two_volume_rows_old_save_and_mute() -> bool:
+	# 0.4.0 の形の保存(曲の音量が無い)で起動 → 曲の音量は既定・母線は効果音と曲の 2 本(Master は 0 dB のまま)。
+	# 設定の画面で曲の音量を 0 → 曲の母線が消え、効果音の母線は鳴る。設定の画面の表・注記・ボタンが 1280×720 に重ならずに収まる。
+	_clean()
+	var f := FileAccess.open(PATH, FileAccess.WRITE)
+	f.store_string(JSON.stringify({"version": 1, "areas_open": 1, "courses": {}, "settings": {"sfx": 0.5, "shake": "full", "flash": true,
+		"camera": 1.0, "ghost": true}, "keymap": {}}))
+	f.close()
+	var m: Node2D = MainScript.new()
+	m.save_path = PATH
+	_root().add_child(m)
+	eq(float(m.save.settings()["bgm"]), B.DEFAULT_BGM, "古い保存の曲の音量は既定")
+	var sfx_bus := AudioServer.get_bus_index(B.SFX_BUS)
+	var bgm_bus := AudioServer.get_bus_index(B.BGM_BUS)
+	ok(sfx_bus > 0 and bgm_bus > 0 and sfx_bus != bgm_bus, "母線が 2 本: %d・%d" % [sfx_bus, bgm_bus])
+	ok(absf(AudioServer.get_bus_volume_db(bgm_bus) - linear_to_db(B.DEFAULT_BGM)) < 0.01, "曲の母線は既定の音量")
+	ok(absf(AudioServer.get_bus_volume_db(sfx_bus) - linear_to_db(0.5)) < 0.01, "効果音の母線は保存の音量")
+	eq(AudioServer.get_bus_volume_db(0), 0.0, "Master は 0 dB")
+	m.open_settings()
+	var s: Node = m.top()
+	s.bgm.value = 0.0
+	ok(AudioServer.is_bus_mute(bgm_bus), "曲の音量 0 で曲の母線は無音")
+	ok(not AudioServer.is_bus_mute(sfx_bus), "効果音の母線は鳴る")
+	eq(float(Save.new(PATH).settings()["bgm"]), 0.0, "保存される")
+	m.start_course(1, 1)
+	eq(m.course_view.bgm.bus, StringName(B.BGM_BUS), "コースの曲は曲の母線")
+	eq(m.course_view.sfx._voices[0].bus, StringName(B.SFX_BUS), "効果音は効果音の母線")
+	m.show_title()
+	m.open_settings()
+	s = m.top()
+	var grid_bottom: float = s.grid.position.y + s.grid.get_combined_minimum_size().y
+	var box_bottom: float = s.box.position.y + s.box.get_combined_minimum_size().y
+	ok(grid_bottom <= s.note.position.y, "表の下端 %d が注記の上 %d より上" % [grid_bottom, s.note.position.y])
+	ok(s.note.position.y + s.note.size.y <= s.box.position.y, "注記がボタンに重ならない")
+	ok(box_bottom <= 720.0, "ボタンの下端 %d が画面の中" % box_bottom)
+	ok(s.grid.position.x + s.grid.get_combined_minimum_size().x <= 1280.0, "表の右端が画面の中")
+	m.free()
+	_clean()
+	return true
+
+
 func test_result_next_course_and_boss_has_none() -> bool:
 	var m := _main()
 	for n in [6, 7]:

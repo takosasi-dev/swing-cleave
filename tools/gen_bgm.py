@@ -1,4 +1,4 @@
-"""区域ごとの BGM 4 曲(area1〜area4)を合成して audio/bgm/<名前>.wav に書く。標準ライブラリだけ・乱数は種を固定(何度回しても同じバイト列)。
+"""区域ごとの BGM 4 曲(area1〜area4)と、タイトルとメニューの曲 menu(Phase 5)を合成して audio/bgm/<名前>.wav に書く。標準ライブラリだけ・乱数は種を固定(何度回しても同じバイト列)。
 1 曲は 16 小節・小節の切れ目ちょうどで 1 周し、尾は頭へ回し、響きは直前の尾を頭に敷いてから掛け、頭と尻は数 ms で 0 にする(ゲームは WAV をそのまま繰り返す)。
 写し元: parry-duel の tools/gen_bgm.py(コミット 9fe2749)。部品は tools/gen_sfx.py のもの。16bit PCM・モノラル・44100 Hz。
     python tools/gen_bgm.py
@@ -563,7 +563,48 @@ def area4():
     return master(s.out, 0.85, 0.35, 0.5, 6000, extra=s.hi)
 
 
-TRACKS = [("area1", area1), ("area2", area2), ("area3", area3), ("area4", area4)]
+def menu():
+    """タイトルとメニュー(Phase 5)。105 BPM・4/4・16 小節(36.6 秒)・ト長調(G D Em C G D C D / Em C G D C D G G)。
+    区域の曲より静かに: 柔らかい合奏の和音 + 8 分のはじく分散和音(弱く)+ 低い弦の持続 + 軽い粒。太鼓は 9 小節目からの小さな打ちだけ。
+    旋律は 5 小節目から、はじく弦で「張って・振って・離す」ように 上がって下りる形をくり返す。"""
+    s = Song(105, 16, 505)
+    pad = tuple(1.0 / k ** 1.5 for k in range(1, 10))
+    deep = (1.0, 0.25, 0.08)
+    table_ = {"G": ("G2", "G3 B3 D4 G4"), "D": ("D2", "F#3 A3 D4 A4"), "Em": ("E2", "G3 B3 E4 G4"),
+              "C": ("C2", "G3 C4 E4 G4")}
+    bars = chord_table("G D Em C G D C D Em C G D C D G G", table_)
+
+    soft = drum(700, 0.6, 90, 60, 7.0, [(1.59, 0.3, 16)], 700, 1.1)
+    shakers = [shaker(710 + i) for i in range(3)]
+    pattern = (0, 1, 2, 3, 2, 1, 2, 3)
+
+    for a, length, m in lines([(i * 4, 4, ns) for i, (_, ns) in enumerate(bars)], 8):
+        s.put(bowed(pad, m, s.sec(length), 0.8, 1.4), a, 0.2)
+    for a, length, m in lines([(i * 4, 4, [b]) for i, (b, _) in enumerate(bars)], 8):
+        s.put(bowed(deep, m, s.sec(length), 0.3, 1.0, (-3, 3)), a, 0.28)
+    for i, (_, ns) in enumerate(bars):
+        for slot, idx in enumerate(pattern):
+            g = (0.5 if i < 2 else 0.85) * (1.0 if slot % 2 == 0 else 0.7) * 0.2
+            s.put(pluck(ns[idx] + 12, 0.45, 1.0, 2400, s.rng.randrange(3)), i * 4 + slot * 0.5, g, jitter=0.004)
+        if i >= 8:
+            s.put(soft, i * 4, 0.4)
+            s.put(soft, i * 4 + 2.5, 0.25)
+        if i >= 4:
+            for slot in range(4):
+                s.put(shakers[s.rng.randrange(3)], i * 4 + slot + 0.5, 0.06, buf=s.hi, jitter=0.002)
+
+    mel = {
+        5: "0:1:D5 1:.5:G5 1.5:.5:A5 2:2:B5", 6: "0:1:A5 1:1:F#5 2:2:D5", 7: "0:1:E5 1:.5:G5 1.5:.5:B5 2:2:E6", 8: "0:2:D6 2:1:C6 3:1:A5",
+        9: "0:1:B5 1:.5:A5 1.5:.5:G5 2:2:E5", 10: "0:1:E5 1:1:G5 2:2:C6", 11: "0:1:B5 1:1:G5 2:2:D5", 12: "0:2:F#5 2:1:A5 3:1:D6",
+        13: "0:1:C6 1:.5:B5 1.5:.5:A5 2:2:G5", 14: "0:1:A5 1:1:F#5 2:2:D5", 15: "0:1:D5 1:.5:G5 1.5:.5:A5 2:2:B5", 16: "0:3:G5 3:1:D5",
+    }
+    for bar, text in mel.items():
+        for at, length, m in melody(text):
+            s.put(pluck(m, s.sec(length) + 0.4, 2.6, 3200, 1), (bar - 1) * 4 + at, 0.42)
+    return master(s.out, 0.86, 0.4, 0.6, 5500, extra=s.hi)
+
+
+TRACKS = [("area1", area1), ("area2", area2), ("area3", area3), ("area4", area4), ("menu", menu)]
 
 
 # ---- 書き出し(大きさをそろえ、頭と尻を 0 に) ---------------------------------------------------------------

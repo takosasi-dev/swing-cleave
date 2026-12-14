@@ -23,7 +23,7 @@ func _init(p_path: String = PATH) -> void:
 
 static func defaults() -> Dictionary:
 	return {"version": VERSION, "areas_open": 1, "courses": {},
-		"settings": {"sfx": B.DEFAULT_SFX, "shake": "full", "flash": true, "camera": B.DEFAULT_CAMERA, "ghost": true}, "keymap": {}}
+		"settings": {"sfx": B.DEFAULT_SFX, "bgm": B.DEFAULT_BGM, "shake": "full", "flash": true, "camera": B.DEFAULT_CAMERA, "ghost": true}, "keymap": {}}
 
 
 ## 退避する先(save.json → save.broken.json)。
@@ -66,6 +66,8 @@ static func parse(text: String) -> Variant:
 	if se is Dictionary:
 		if _is_num(se.get("sfx")):
 			out["settings"]["sfx"] = clampf(float(se["sfx"]), 0.0, 1.0)
+		if _is_num(se.get("bgm")):  # Phase 5 で足した曲の音量(無い古い保存は既定)
+			out["settings"]["bgm"] = clampf(float(se["bgm"]), 0.0, 1.0)
 		if se.get("shake") in B.SHAKE_LEVELS:
 			out["settings"]["shake"] = se["shake"]
 		if se.get("flash") is bool:

@@ -1,6 +1,6 @@
 # 自分の動き(§9.4): 走る・跳ぶ・刺す・振り子・漕ぐ・巻く・離す・速さの段。自分の位置と速さはここだけが決める(INV-2)。
 # 1 tick を SUBSTEP_PX ごとに割り、1 歩ごとに「動かす → 壁 → 糸の拘束 → 拘束で壁にめり込むなら壁を優先して糸を今の距離に合わせる」(§10)。
-# 出来事は step に渡された配列へ足す(world が events() で出す)。
+# 出来事は step に渡された配列へ足す(world が events() で出す)。動く壁に押される時も、位置を変えるのはここ(push_by)。
 extends RefCounted
 
 const B := preload("res://core/balance.gd")
@@ -102,7 +102,7 @@ func step(input: Dictionary, t: Dictionary, anchors: Array, solids: Array, out: 
 
 	# 刺した杭と自分の間に壁が入ったら糸を切る(§10)
 	if anchor_id >= 0 and AnchorPick.blocked(pos, _anchor_pos(anchors), solids):
-		_detach(out)
+		_detach(out, true)
 
 	# 速さの段(上げるのは速さ、下げるのは地面と被弾(hurt)だけ)
 	if grounded:
@@ -124,6 +124,35 @@ func step(input: Dictionary, t: Dictionary, anchors: Array, solids: Array, out: 
 		facing = 1 if move_x > 0.0 else -1
 	elif absf(vel.x) > B.MOVE_EPS:
 		facing = 1 if vel.x > 0.0 else -1
+
+
+## 動く壁(区域 3 から)がこの tick に moved[i] だけ動いて自分の箱に重なったら、その壁の動く向き(縦か横の大きい方)の外へ押し出し、
+## 速さも壁の速さ以上にする。押し出した先も壁(solids)の中なら挟まれた: 真を返す(world が落ちた時と同じに戻す)。
+func push_by(walls: Array, moved: Array, solids: Array) -> bool:
+	var pushed := false
+	for i in walls.size():
+		var r: Rect2 = walls[i]
+		if not box().intersects(r):
+			continue
+		var d: Vector2 = moved[i]
+		pushed = true
+		if absf(d.y) >= absf(d.x):
+			if d.y > 0.0:
+				pos.y = r.end.y + B.PLAYER_H / 2
+				vel.y = maxf(vel.y, d.y / B.DT)
+			else:
+				pos.y = r.position.y - B.PLAYER_H / 2
+				vel.y = minf(vel.y, d.y / B.DT)
+		elif d.x > 0.0:
+			pos.x = r.end.x + B.PLAYER_W / 2
+			vel.x = maxf(vel.x, d.x / B.DT)
+		else:
+			pos.x = r.position.x - B.PLAYER_W / 2
+			vel.x = minf(vel.x, d.x / B.DT)
+	if not pushed:
+		return false
+	var me := box()
+	return solids.any(func(s: Rect2) -> bool: return me.intersects(s))
 
 
 ## 斬った時(D-4・flyer の FLYER_BOOST)。速さの向きは変えず、大きさだけ k 倍(上限 MAX_SPEED)。
@@ -176,8 +205,9 @@ func cut_rope(out: Array) -> void:
 		_detach(out)
 
 
-func _detach(out: Array) -> void:
-	out.append({"type": "detach", "speed": vel.length()})
+## snapped: 壁が間に入って切れた(§10。画面は離した音と別の音を鳴らす)。
+func _detach(out: Array, snapped := false) -> void:
+	out.append({"type": "detach", "speed": vel.length(), "snapped": true} if snapped else {"type": "detach", "speed": vel.length()})
 	anchor_id = -1
 
 
