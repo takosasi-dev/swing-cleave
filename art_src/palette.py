@@ -1,4 +1,4 @@
-# TetherBlade の色の表(Blender の台本が使う)。ui/kit.gd の PALETTE と同じ値を持つ(共通 §5.2)。変えたら両方を直す。
+# SwingCleave の色の表(Blender の台本が使う)。ui/kit.gd の PALETTE と同じ値を持つ(共通 §5.2)。変えたら両方を直す。
 # 写し元: knock-chain の art_src/palette.py(コミット 242bcba)の形。色はこのゲームの物。
 PALETTE = {
     "skin": "#F2C29B",

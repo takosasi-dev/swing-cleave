@@ -1,11 +1,11 @@
 """Godot と Blender を窓なしで回す入口(取り込み・テスト・書き出し・exe の smoke・絵の描き出し)。
 Godot の場所は環境変数 GODOT、Blender は BLENDER(無ければ PATH の godot / blender)。user:// は build/appdata に分ける。
-写し元: knock-chain の tools/gd.py(コミット 242bcba)。名前を TetherBlade にし、Phase 1 で調整画面つきのデバッグの書き出しを足した。
+写し元: knock-chain の tools/gd.py(コミット 242bcba)。名前を SwingCleave にし、Phase 1 で調整画面つきのデバッグの書き出しを足した。
 
     python tools/gd.py import          (曲 audio/bgm/*.wav が無ければ、import・test・export・run の前に tools/gen_bgm.py で作る)
     python tools/gd.py test [test_core ...]
-    python tools/gd.py export          build/TetherBlade.exe を作る(リリース。調整画面は開けない)
-    python tools/gd.py export debug    build/TetherBlade_tuning.exe を作る(デバッグ。F1 で調整画面)
+    python tools/gd.py export          build/SwingCleave.exe を作る(リリース。調整画面は開けない)
+    python tools/gd.py export debug    build/SwingCleave_tuning.exe を作る(デバッグ。F1 で調整画面)
     python tools/gd.py smoke [debug]   書き出した exe を --headless --smoke で起動し、終了コード 0 と SMOKE_OK を見る
     python tools/gd.py art [<物> ...]  Blender で描き出し(art_out/)、シートにまとめる(assets/sprites/)
     python tools/gd.py run res://tools/<スクリプト>.gd [引数 ...]
@@ -19,8 +19,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 GODOT = os.environ.get("GODOT", "godot")
 BLENDER = os.environ.get("BLENDER", "blender")
-EXE = ROOT / "build" / "TetherBlade.exe"
-TUNING_EXE = ROOT / "build" / "TetherBlade_tuning.exe"
+EXE = ROOT / "build" / "SwingCleave.exe"
+TUNING_EXE = ROOT / "build" / "SwingCleave_tuning.exe"
 FLAGS = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 

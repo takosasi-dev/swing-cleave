@@ -2,6 +2,13 @@
 
 この形は [Keep a Changelog](https://keepachangelog.com/ja/1.1.0/) に従います。版は [Semantic Versioning](https://semver.org/lang/ja/) です。
 
+## [0.5.1] - 2026-12-15
+
+### 変更
+
+- 名前を仮称の TetherBlade から SwingCleave に変えた(itch.io に似た名前の作品があったため)。タイトル・exe の名前(`SwingCleave.exe`)・窓の題を変えた
+- 保存の場所も `%APPDATA%\Godot\app_userdata\SwingCleave\` に変わる。0.5.0 までの保存は前の場所に残り、引き継がない
+
 ## [0.5.0] - 2026-12-14
 
 Phase 5 の前半(人に遊んでもらう観察と関係ない所)。配る zip はまだ作っていない。

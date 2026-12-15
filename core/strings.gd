@@ -2,7 +2,7 @@
 # 写し元: knock-chain の core/strings.gd(コミット 242bcba)。Phase 1 の動きの部屋と調整画面の文言を足した。
 extends RefCounted
 
-const TITLE := "TetherBlade"
+const TITLE := "SwingCleave"
 const SHEET_MISSING := "assets/sprites/player.json を読めない"
 const ROOM_MISSING := "動きの部屋を読めない: %s"
 
