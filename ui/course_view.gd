@@ -24,6 +24,7 @@ const Ghost := preload("res://core/ghost.gd")
 const Backdrop := preload("res://ui/backdrop.gd")
 
 const HOLD_BUTTONS := ["tether", "slash", "jump"]
+const HUD_OUTLINE_PX := 4  # HUD の字の縁の太さ
 
 var course_data: Dictionary = {}  # 区域のコース(main が add_child の前に入れる)。空なら開発の部屋 1
 var world: World
@@ -363,11 +364,11 @@ func _handle(events: Array) -> void:
 		match e["type"]:
 			"attach", "detach", "tier_down", "bounce_off", "hurt", "slash", "shot", "checkpoint", "course_clear":
 				sfx.play("rope_snap" if e.get("snapped", false) else e["type"])  # 壁に糸を切られた時は離した音と分ける
+				if e["type"] in ["slash", "bounce_off"]:
+					_start_pose("slash" if e["type"] == "slash" else "bounce")
 			"telegraph":
 				if _foe_on_screen(int(e["enemy"])):  # 画面の外の敵の予兆は鳴らさない(棘の敵は周期でずっと予兆を出す)
 					sfx.play("telegraph")
-				if e["type"] in ["slash", "bounce_off"]:
-					_start_pose("slash" if e["type"] == "slash" else "bounce")
 			"cut":
 				sfx.play("cut", 0 if int(e["tier"]) < 3 else B.TIER_UP_SEMITONES)
 				var kind := "grunt"
@@ -493,6 +494,8 @@ func _label(pos: Vector2, size: int) -> Label:
 	l.position = pos
 	l.add_theme_font_size_override("font_size", size)
 	l.add_theme_color_override("font_color", Color(Kit.HUD))
+	l.add_theme_color_override("font_outline_color", Color(Kit.C_BG))  # 明るいボス(鐘)と重なっても読めるように縁を付ける(0.5.2)
+	l.add_theme_constant_override("outline_size", HUD_OUTLINE_PX)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(l)
 	return l

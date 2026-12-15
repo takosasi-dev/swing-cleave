@@ -103,6 +103,41 @@ func _used(s: Dictionary, anim: String) -> Vector2:
 	return Vector2(at.atlas.get_image().get_region(Rect2i(at.region)).get_used_rect().size)
 
 
+func _image(thing: String) -> Image:
+	var img := (load("res://assets/sprites/%s.png" % thing) as Texture2D).get_image()
+	if img.is_compressed():
+		img.decompress()
+	return img
+
+
+func test_bg1_posts_blend_and_anchor_stands_out() -> bool:
+	# 区域 1 の中景の柱は遠景に溶け、本物の杭は遠景よりずっと明るい(0.5.2: 窓で見て柱の方が杭らしく見えたので柱を遠景の色へ寄せた)。
+	# 柱だけが描かれている行(300〜599)で、中景の不透明な画素と同じ所の遠景の明るさの差の平均を見る
+	var mid := _image("bg1_mid")
+	var far := _image("bg1_far")
+	var diff := 0.0
+	var far_sum := 0.0
+	var n := 0
+	for y in range(300, 600, 3):
+		for x in range(0, mid.get_width(), 3):
+			var c := mid.get_pixel(x, y)
+			if c.a > 0.5:
+				diff += absf(c.get_luminance() - far.get_pixel(x, y).get_luminance())
+				far_sum += far.get_pixel(x, y).get_luminance()
+				n += 1
+	ok(n > 1000, "柱の画素 %d" % n)
+	ok(diff / n < 0.025, "中景の柱と遠景の明るさの差 %.3f(0.5.1 は 0.047)" % (diff / n))
+	var anchor := _image("anchor")
+	var top := 0.0
+	for y in anchor.get_height():
+		for x in anchor.get_width():
+			var c := anchor.get_pixel(x, y)
+			if c.a > 0.5:
+				top = maxf(top, c.get_luminance())
+	ok(top - far_sum / n > 0.5, "杭は遠景より明るい: 杭 %.2f・遠景 %.2f" % [top, far_sum / n])
+	return true
+
+
 func test_palette_matches_art_src() -> bool:
 	var text := FileAccess.get_file_as_string("res://art_src/palette.py")
 	ok(not text.is_empty(), "art_src/palette.py を読めない")

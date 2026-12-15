@@ -231,6 +231,31 @@ func test_main_plays_enemy_rooms() -> bool:
 	return true
 
 
+func test_hud_labels_have_outline() -> bool:
+	# HUD の字は縁つき(明るいボスと重なっても読める。0.5.2)
+	var main: Node = CourseView.new()
+	_root().add_child(main)
+	for l: Label in [main.hud, main.boss_label, main.clear_label]:
+		ok(l.get_theme_constant("outline_size") > 0, "縁の太さ")
+		ok(l.get_theme_color("font_outline_color").get_luminance() < 0.2, "縁は暗い色")
+	main.free()
+	return true
+
+
+func test_slash_and_bounce_start_player_pose() -> bool:
+	# 斬るボタン・跳ね返された出来事で、自分の「斬る」「跳ね返される」の動きが出る(0.5.0 では予兆の枝の中にあって一度も出なかった)
+	var main: Node = CourseView.new()
+	_root().add_child(main)
+	for pair: Array in [["slash", "slash"], ["bounce_off", "bounce"]]:
+		main.pose = ""
+		main._pose_left = 0.0
+		main._handle([{"type": pair[0], "enemy": 1, "pos": Vector2.ZERO, "dir": Vector2.RIGHT, "tier": 1}])
+		eq(main.pose, pair[1], "%s の後の動き" % pair[0])
+		ok(main._pose_left > 0.0, "%s の動きの長さが残る" % pair[0])
+	main.free()
+	return true
+
+
 func test_hp_and_enemy_knobs_reach_core() -> bool:
 	# つまみの体力を上げて部屋を読み直すと、始めから満タン(その値)。敵の値のつまみも core に届く
 	var main: Node = CourseView.new()

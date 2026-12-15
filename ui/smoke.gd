@@ -123,9 +123,9 @@ func _flow() -> bool:
 	if paused:
 		await _click(main.top().first)  # 「続ける」をマウスで(カメラが動いていても一時停止の画面が画面の上にあること)
 	var resumed: bool = main.stack.is_empty() and main.course_view.process_mode == Node.PROCESS_MODE_INHERIT
-	main._notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
+	get_tree().root.propagate_notification(NOTIFICATION_APPLICATION_FOCUS_OUT)  # 本物の窓と同じ道(木を配る途中で届く)
 	await _frames(2)
-	var auto: bool = main.top() is Pause and main.top().reason == S.PAUSE_FOCUS
+	var auto: bool = main.top() is Pause and main.top().reason == S.PAUSE_FOCUS and main.top().is_inside_tree()
 	for i in 3:
 		await _pad(JOY_BUTTON_DPAD_DOWN)
 	var to_area := _focus_text()
